@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Lab 12: Undoing Changes Safely with Git Revert | Shreyas MH</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;600&family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #14090c;
+      --card-bg: #1f1014;
+      --card-border: #381b23;
+      --accent: #f43f5e;
+      --accent-soft: #fb7185;
+      --accent-glow: rgba(244, 63, 94, 0.22);
+      --success: #34d399;
+      --text: #f3f4f6;
+      --text-muted: #9ca3af;
+      --code-bg: #090406;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background-color: var(--bg);
+      color: var(--text);
+      font-family: 'Plus Jakarta Sans', sans-serif;
+      line-height: 1.6;
+      padding: 2rem 1rem;
+      min-height: 100vh;
+    }
+    .container { max-width: 1000px; margin: 0 auto; }
+    header {
+      text-align: center;
+      margin-bottom: 3rem;
+      padding-bottom: 2rem;
+      border-bottom: 1px solid var(--card-border);
+    }
+    .badge {
+      display: inline-block;
+      padding: 0.35rem 0.9rem;
+      background: rgba(244, 63, 94, 0.15);
+      border: 1px solid rgba(244, 63, 94, 0.35);
+      color: var(--accent-soft);
+      border-radius: 9999px;
+      font-size: 0.85rem;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      margin-bottom: 1rem;
+    }
+    h1 {
+      font-size: clamp(2rem, 4vw, 2.8rem);
+      font-weight: 800;
+      margin-bottom: 0.75rem;
+      background: linear-gradient(135deg, #ffffff 40%, #fda4af 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+    .subtitle {
+      color: var(--text-muted);
+      font-size: 1.1rem;
+      max-width: 680px;
+      margin: 0 auto;
+    }
+    .student-tag {
+      margin-top: 1.25rem;
+      display: inline-flex;
+      align-items: center;
+      gap: 0.5rem;
+      font-size: 0.95rem;
+      color: #cbd5e1;
+      background: #2b151c;
+      padding: 0.4rem 1.2rem;
+      border-radius: 8px;
+      border: 1px solid #4a232f;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+      gap: 1.5rem;
+      margin-bottom: 2rem;
+    }
+    .card {
+      background: var(--card-bg);
+      border: 1px solid var(--card-border);
+      border-radius: 16px;
+      padding: 1.75rem;
+      margin-bottom: 2rem;
+      transition: border-color 0.2s, box-shadow 0.2s;
+    }
+    .grid .card { margin-bottom: 0; }
+    .card:hover {
+      border-color: rgba(244, 63, 94, 0.45);
+      box-shadow: 0 10px 30px var(--accent-glow);
+    }
+    .card h2 { font-size: 1.3rem; margin-bottom: 1rem; color: #fff; }
+    .terminal-box {
+      background: var(--code-bg);
+      border: 1px solid #2e151d;
+      border-radius: 12px;
+      padding: 1.25rem;
+      font-family: 'Fira Code', monospace;
+      font-size: 0.86rem;
+      overflow-x: auto;
+      margin: 1rem 0;
+      line-height: 1.55;
+    }
+    .term-prompt { color: #34d399; }
+    .term-cmd { color: #f3f4f6; font-weight: 600; }
+    .term-bad { color: #fb7185; }
+    .term-good { color: #34d399; }
+    .diff-table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 1rem;
+      font-size: 0.9rem;
+    }
+    .diff-table th, .diff-table td {
+      padding: 0.75rem 1rem;
+      border: 1px solid var(--card-border);
+      text-align: left;
+    }
+    .diff-table th { background: #2b151c; color: #fda4af; }
+    .viva-box {
+      background: linear-gradient(180deg, rgba(43, 21, 28, 0.7) 0%, rgba(22, 10, 14, 0.9) 100%);
+      border: 1px solid #4a232f;
+      border-radius: 14px;
+      padding: 1.5rem;
+      margin-top: 1rem;
+    }
+    .viva-q { font-weight: 700; color: #fda4af; margin-bottom: 0.5rem; }
+    .viva-a { color: #cbd5e1; font-size: 0.92rem; }
+    footer {
+      text-align: center;
+      margin-top: 3rem;
+      padding-top: 2rem;
+      border-top: 1px solid var(--card-border);
+      color: var(--text-muted);
+      font-size: 0.9rem;
+    }
+    footer a { color: var(--accent-soft); text-decoration: none; }
+    footer a:hover { text-decoration: underline; }
+    code { font-family: 'Fira Code', monospace; color: #fda4af; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="badge">Experiment 12 • GitHub Pages</div>
+      <h1>Undoing Changes Safely with Git Revert</h1>
+      <p class="subtitle">Identifying a faulty commit and rolling it back non-destructively using <code>git revert</code> while preserving full project history.</p>
+      <div class="student-tag">
+        <span>Student: <strong>Shreyas MH</strong></span>
+        <span>•</span>
+        <span>Repository: <a href="https://github.com/shreyasMH26/lab12" target="_blank" style="color: #fb7185;">shreyasMH26/lab12</a></span>
+      </div>
+    </header>
+
+    <div class="grid">
+      <div class="card">
+        <h2>🛡️ Safe Revert Execution</h2>
+        <div class="terminal-box">
+          <span class="term-prompt">shreyas@macbook lab12 %</span> <span class="term-cmd">git log --oneline</span><br>
+          <span class="term-bad">9550c24</span> (HEAD -&gt; main) Added a bug<br>
+          <span class="term-good">e9f3690</span> Initial good commit<br><br>
+          <span class="term-prompt">shreyas@macbook lab12 %</span> <span class="term-cmd">git revert 9550c24 --no-edit</span><br>
+          <span class="term-good">[main fd43e29] Revert "Added a bug"</span><br>
+          &nbsp;1 file changed, 1 deletion(-)
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>✅ Restored File &amp; History</h2>
+        <div class="terminal-box">
+          <span class="term-prompt">shreyas@macbook lab12 %</span> <span class="term-cmd">cat project.txt</span><br>
+          <span class="term-good">Good code</span><br><br>
+          <span class="term-prompt">shreyas@macbook lab12 %</span> <span class="term-cmd">git log --oneline</span><br>
+          <span class="term-good">fd43e29</span> (HEAD -&gt; main) Revert "Added a bug"<br>
+          <span class="term-bad">9550c24</span> Added a bug<br>
+          <span class="term-good">e9f3690</span> Initial good commit
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>⚖️ <code>git revert</code> vs. <code>git reset --hard</code></h2>
+      <table class="diff-table">
+        <thead>
+          <tr>
+            <th>Command</th>
+            <th>History Effect</th>
+            <th>Collaboration Safety</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><code>git revert &lt;commit-id&gt;</code></td>
+            <td>Creates a <strong>new inverse commit</strong> cancelling the faulty changes; original commit stays visible.</td>
+            <td>✅ <strong>Safe for shared branches</strong> (no history rewrite).</td>
+          </tr>
+          <tr>
+            <td><code>git reset --hard &lt;commit-id&gt;</code></td>
+            <td>Rewinds branch pointer and deletes subsequent commits &amp; working tree changes.</td>
+            <td>⚠️ <strong>Dangerous on pushed branches</strong> (diverges team histories).</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="card">
+      <h2>💡 Viva Concepts &amp; Answers</h2>
+      <div class="viva-box">
+        <div class="viva-q">❓ Why use <code>git revert</code> instead of <code>git reset --hard</code> on a shared GitHub repo?</div>
+        <div class="viva-a"><code>git reset --hard</code> rewrites and removes commit history, forcing a dangerous force-push that breaks teammates' local branches. <code>git revert</code> moves history forward by adding a compensating commit, keeping the audit trail transparent and safe to push normally.</div>
+      </div>
+    </div>
+
+    <footer>
+      <p>Laboratory Work Hosted on GitHub Pages • <a href="https://github.com/shreyasMH26/lab12" target="_blank">View GitHub Repository</a> • BCS308C</p>
+    </footer>
+  </div>
+</body>
+</html>
